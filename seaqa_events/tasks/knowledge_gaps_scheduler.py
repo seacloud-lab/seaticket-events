@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Thread, Event
 
 from sqlalchemy import text
@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_INTERVAL = 24 * 60 * 60
 QUEUE_FULL_RETRY_DELAY = 60
+LOOKBACK_DAYS = 7
 
 
 class KnowledgeGapsScheduler(object):
@@ -97,14 +98,16 @@ class KnowledgeGapsTimer(Thread):
 
     def _list_project_uuids(self):
         cutoff = datetime.now(timezone.utc).replace(tzinfo=None, hour=0, minute=0, second=0, microsecond=0)
+        since = cutoff - timedelta(days=LOOKBACK_DAYS)
         sql = (
             'SELECT DISTINCT s.project_uuid FROM portal_chat_messages m '
             'INNER JOIN portal_chat_sessions s ON s.session_uuid = m.session_uuid '
             'LEFT JOIN portal_chat_analysis a ON a.session_uuid = m.session_uuid '
             'AND a.message_id = m.message_id '
             "WHERE m.role = 'user' AND m.message_id IS NOT NULL "
-            'AND m.created_at < :cutoff AND (a.id IS NULL OR a.evaluated_at IS NULL)'
+            'AND m.created_at >= :since AND m.created_at < :cutoff '
+            'AND (a.id IS NULL OR a.evaluated_at IS NULL)'
         )
         with self._db_session_class() as session:
-            rows = session.execute(text(sql), {'cutoff': cutoff}).fetchall()
+            rows = session.execute(text(sql), {'since': since, 'cutoff': cutoff}).fetchall()
         return [str(row.project_uuid) for row in rows if row.project_uuid]
