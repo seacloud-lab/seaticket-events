@@ -55,12 +55,11 @@ class KnowledgeGapsTimer(Thread):
 
     def run(self):
         while not self.finished.is_set():
+            try:
+                self._run_once()
+            except Exception:
+                logger.exception('Knowledge gaps scheduler run failed')
             self.finished.wait(self._interval)
-            if not self.finished.is_set():
-                try:
-                    self._run_once()
-                except Exception:
-                    logger.exception('Knowledge gaps scheduler run failed')
 
     def cancel(self):
         self.finished.set()
